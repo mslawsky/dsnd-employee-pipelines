@@ -1,6 +1,6 @@
 # Employee Resignation Prediction with Scikit-Learn Pipelines 🔍
 
-**An end-to-end machine learning pipeline that predicts which employees are likely to leave a company, built so that every preprocessing step and the model train, evaluate, and score new data as a single reproducible object.**
+**An end-to-end machine learning pipeline that predicts which employees are likely to leave a company. Every preprocessing step and the model train, tune, and score new data as a single reproducible object, and grid search raised test accuracy from 80.7% to 86.8%.**
 
 ![Python](https://img.shields.io/badge/Python-3.11-blue) ![scikit-learn](https://img.shields.io/badge/scikit--learn-Pipelines-orange) ![pandas](https://img.shields.io/badge/pandas-2.x-lightgrey) ![Tests](https://img.shields.io/badge/tests-pytest-green)
 
@@ -12,14 +12,15 @@ Employee turnover is expensive, and the earlier a company can see who might leav
 
 The focus is less on squeezing out accuracy and more on **workflow design**: replacing a fragile, step-by-step preprocessing script with a scikit-learn `Pipeline` that guarantees the same transformations are learned from training data only and applied identically to test data and to new employees.
 
-The work was done in two phases:
+The work was done in three phases:
 
 | Phase | Goal | Notebook |
 |---|---|---|
 | **1. Data cleaning & preprocessing** | Find missing values, build separate numerical and categorical pipelines, combine them with a `ColumnTransformer` | `notebooks/1_Preprocessing_Pipelines_Employees.ipynb` |
 | **2. Machine learning pipeline** | Attach a Support Vector Machine classifier to the preprocessing pipeline and confirm it matches the manual workflow exactly | `notebooks/2_ML_Pipelines_Employees.ipynb` |
+| **3. Grid search & cross-validation** | Tune preprocessing and model settings together across 72 combinations with 5-fold cross-validation | `notebooks/3_Grid_Search_Employees.ipynb` |
 
-The notebook logic is also packaged as plain Python (`src/employee_pipeline.py`) with command-line scripts to train, evaluate, and score new data.
+The notebook logic is also packaged as plain Python (`src/employee_pipeline.py`) with command-line scripts to train, tune, evaluate, and score new data.
 
 ---
 
@@ -110,12 +111,57 @@ Running `train.py` also prints precision, recall, and F1 for the "Leaves" class,
 
 ---
 
+## Phase 3: Grid Search & Cross-Validation 🎯
+
+The Phase 2 model used scikit-learn's default settings. Because preprocessing and the classifier now live in one pipeline, `GridSearchCV` can tune **both at once**. That means choices like imputation strategy and scaler type are tested alongside SVM hyperparameters, and each fold of the cross-validation refits the whole pipeline, so no information leaks from validation folds into preprocessing.
+
+### Search space 🧭
+
+| Pipeline step | Parameter | Values tried |
+|---|---|---|
+| Numerical imputer | `strategy` | mean, median |
+| Numerical scaler | scaler type | `MinMaxScaler`, `StandardScaler` |
+| SVM | `C` (regularization) | 0.1, 1, 10 |
+| SVM | `kernel` | linear, rbf, poly |
+| SVM | `gamma` | scale, auto |
+
+That's **72 combinations x 5 folds = 360 model fits**, all run on the training set only. The test set stayed untouched until the final evaluation.
+
+### Best configuration 🏆
+
+| Parameter | Best value |
+|---|---|
+| Imputer strategy | mean |
+| Scaler | `StandardScaler` |
+| Kernel | rbf |
+| C | 10 |
+| Gamma | scale |
+
+### Results 📈
+
+| Model | Accuracy |
+|---|---|
+| Default SVM pipeline (Phase 2), test set | 80.67% |
+| Best grid search model, 5-fold cross-validation | 84.23% |
+| **Best grid search model, test set** | **86.79%** |
+
+Tuning added **6.1 percentage points** of test accuracy without changing the data or the features.
+
+Two settings drove most of the gain:
+
+- **`StandardScaler` beat `MinMaxScaler`.** Centering features at zero with unit variance suits the RBF kernel, which measures similarity by distance.
+- **A higher `C` (10) beat the default (1).** The model is penalized more for misclassifying training points, so it fits a more flexible decision boundary. Cross-validation confirmed the extra flexibility generalizes rather than overfits.
+
+The test score (86.8%) is a little higher than the cross-validation average (84.2%). That's normal variation from evaluating on one 931-row split. The cross-validation figure is the more conservative estimate of how the model will perform on new employees.
+
+---
+
 ## Key Takeaways 💡
 
 - **Pipelines prevent leakage by design.** Transformers are fitted inside `.fit()` on training data only, so the test set can't influence preprocessing.
 - **Fewer moving parts, fewer mistakes.** Six manual fit/transform calls per dataset became one object.
 - **Ready for new data.** Missing values and unseen categories are handled inside the pipeline, so `predict.py` can score raw employee records directly.
-- **Ready for tuning.** Because preprocessing and model live in one estimator, `GridSearchCV` can tune imputation strategy, scaler choice, and SVM hyperparameters together without leaking information across folds.
+- **Tuning the whole pipeline pays off.** Searching preprocessing and model settings together raised test accuracy from 80.7% to 86.8%, and the winning scaler (`StandardScaler`) was a preprocessing choice that tuning the SVM alone would have missed.
 
 ---
 
@@ -124,25 +170,22 @@ Running `train.py` also prints precision, recall, and F1 for the "Leaves" class,
 ```
 ├── README.md
 ├── correlation-matrix.png               # Generated by train.py
-├── confusion-matrix.png                 # Generated by train.py
 ├── metrics.json                         # Generated by train.py
+├── tuning_results.json                  # Generated by tune.py
 ├── requirements.txt
-├── train.py                             # Train, evaluate, run parity check, save model + charts
+├── train.py                             # Train, evaluate, run parity check, save model + chart
+├── tune.py                              # Grid search + 5-fold CV, compare with default, save tuned model
 ├── predict.py                           # Score new employee records with the saved model
-├── .github
-│   └── workflows
-│       └── tests.yml                    # GitHub Action: runs pytest on push to main
 ├── data
 │   ├── README.md                        # Data dictionary and setup notes
 │   └── Employee.csv                     # Add this file (see data/README.md)
 ├── notebooks
 │   ├── 1_Preprocessing_Pipelines_Employees.ipynb   # Phase 1: cleaning & preprocessing
-│   └── 2_ML_Pipelines_Employees.ipynb              # Phase 2: SVM pipeline
-├── src
-│   ├── __init__.py
-│   └── employee_pipeline.py             # Reusable pipeline builders
-└── tests
-    └── test_pipeline.py                 # pytest on synthetic data (no CSV needed)
+│   ├── 2_ML_Pipelines_Employees.ipynb              # Phase 2: SVM pipeline
+│   └── 3_Grid_Search_Employees.ipynb               # Phase 3: grid search & cross-validation
+└── src
+    ├── __init__.py
+    └── employee_pipeline.py             # Reusable pipeline and grid search builders
 ```
 
 ---
@@ -174,19 +217,21 @@ Place `Employee.csv` in the `data/` folder.
 ```bash
 python train.py
 ```
-This prints the missing-value report, feature groups, pipeline vs. manual accuracy, and a classification report. It saves the fitted pipeline to `models/svm_pipeline.joblib` and writes `metrics.json`, `confusion-matrix.png`, and `correlation-matrix.png` to the repo root.
+This prints the missing-value report, feature groups, pipeline vs. manual accuracy, and a classification report. It saves the fitted pipeline to `models/svm_pipeline.joblib` and writes `metrics.json` and `correlation-matrix.png` to the repo root.
 
-**6. Score new employees**
+**6. Tune with grid search**
+```bash
+python tune.py
+```
+This runs 360 fits (72 combinations x 5 folds), prints the best parameters, compares default and tuned test accuracy, saves the tuned model to `models/svm_pipeline_tuned.joblib`, and writes `tuning_results.json`. It takes a few minutes, depending on your machine.
+
+**7. Score new employees**
 ```bash
 python predict.py --input new_employees.csv --output scored.csv
+# or use the tuned model:
+python predict.py --input new_employees.csv --model models/svm_pipeline_tuned.joblib
 ```
 The input needs the same feature columns as `Employee.csv`. Blanks and new category values are fine.
-
-**7. Run the tests**
-```bash
-pytest -q
-```
-The tests build a small synthetic dataset with the same schema, so they run without the real data (this is what the GitHub Action does).
 
 **8. Explore the notebooks**
 ```bash
@@ -197,7 +242,7 @@ jupyter notebook notebooks/
 
 ## Future Work 🚀
 
-- **Hyperparameter tuning:** `GridSearchCV` over SVM `kernel`, `C`, and `gamma`, plus preprocessing options such as `MinMaxScaler` vs. `StandardScaler`
+- **Wider search:** The best `C` (10) sits at the edge of the grid, so higher values may help. `RandomizedSearchCV` could explore a wider range of `C` and `gamma` more efficiently
 - **Model comparison:** Random Forest and Gradient Boosting inside the same pipeline, compared using cross-validation
 - **Better metrics for retention work:** Since missing a likely leaver usually costs more than a false alarm, report recall and precision for the "Leaves" class and tune the decision threshold using `predict_proba`
 - **Fairness review:** Gender is one of the strongest predictors. Before any real HR use, test model performance across groups and consider whether protected attributes belong in the feature set at all
@@ -208,7 +253,7 @@ jupyter notebook notebooks/
 ## Contact Information ✉️
 - **LinkedIn:** [linkedin.com/in/melissaslawsky](https://www.linkedin.com/in/melissaslawsky)
 - **Client Results:** [melissaslawsky.com/portfolio](https://melissaslawsky.com/portfolio)
-- **Tableau Public:** [Tableau Public portfolio](<your-tableau-public-url>)
+- **Tableau Public:** [Tableau Public portfolio](https://public.tableau.com/app/profile/melissa.slawsky1925/vizzes)
 - **Email:** [melissa@melissaslawsky.com](mailto:melissa@melissaslawsky.com)
 
 ---
