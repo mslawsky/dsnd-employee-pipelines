@@ -2,7 +2,7 @@
 
 **An end-to-end machine learning pipeline that predicts which employees are likely to leave a company, built so that every preprocessing step and the model train, evaluate, and score new data as a single reproducible object.**
 
-![Python](https://img.shields.io/badge/Python-3.11-blue) ![scikit-learn](https://img.shields.io/badge/scikit--learn-Pipelines-orange) ![pandas](https://img.shields.io/badge/pandas-2.x-lightgrey) ![Tests](https://github.com/mslawsky/dsnd-employee-pipelines/actions/workflows/tests.yml/badge.svg)
+![Python](https://img.shields.io/badge/Python-3.11-blue) ![scikit-learn](https://img.shields.io/badge/scikit--learn-Pipelines-orange) ![pandas](https://img.shields.io/badge/pandas-2.x-lightgrey) ![Tests](https://img.shields.io/badge/tests-pytest-green)
 
 ---
 
