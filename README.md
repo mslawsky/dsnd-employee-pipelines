@@ -97,8 +97,6 @@ SVMs suit this design because they rely on distances between points and need sca
 
 ### Results 📈
 
-![Confusion Matrix](confusion-matrix.png)
-
 | Metric | Value |
 |---|---|
 | Training / test split | 3,722 / 931 (80/20, `random_state=42`) |
